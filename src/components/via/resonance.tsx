@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { lockAxis } from "@/lib/via/axis";
 import { pearsonPairs, spearmanPairs, windowPairs } from "@/lib/via/correlate";
 import { bandsFor, type EventBand } from "@/lib/via/events";
@@ -192,7 +192,7 @@ function PanelChart({ id, pack, flow, flowLevel, onMove, dock }: { id: string; p
           </span>
         )}
       </header>
-      <div className="via-plot px-2 pb-2" style={{ height: id === "price_main" || id === "inst_flow" ? undefined : 96 }}>
+      <div className="via-plot px-2 pb-2" style={{ height: id === "price_main" || id === "inst_flow" || id === "margin_credit" ? undefined : 96 }}>
         {body}
         {dock}
       </div>
@@ -322,9 +322,9 @@ function draw(id: string, pack: StockPack, flow: { foreign: number[]; trust: num
     return (
       <div className="grid gap-2">
         <p className="font-mono text-[10px] text-mute">融資 · 餘額變動 · 張 · 紅流入 · 綠流出</p>
-        <Plot height={120} stacks={[{ values: margin.inn, color: "#c96b5a" }, { values: margin.out, color: "#5a9e6f" }]} />
+        <div className="h-[120px]"><Plot height={120} stacks={[{ values: margin.inn, color: "#c96b5a" }, { values: margin.out, color: "#5a9e6f" }]} /></div>
         <p className="font-mono text-[10px] text-mute">融券 · 餘額變動 · 張 · 琥珀流入 · 藍流出</p>
-        <Plot height={120} stacks={[{ values: short.inn, color: "#c4943a" }, { values: short.out, color: "#4c78a8" }]} />
+        <div className="h-[120px]"><Plot height={120} stacks={[{ values: short.inn, color: "#c4943a" }, { values: short.out, color: "#4c78a8" }]} /></div>
       </div>
     );
   }
@@ -622,10 +622,27 @@ function Plot({
   note?: string;
   height?: number;
 }) {
-  const width = 720;
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [box, setBox] = useState({ w: 720, h: height });
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const apply = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.max(280, Math.round(rect.width));
+      const h = Math.max(64, Math.round(rect.height));
+      setBox((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const width = box.w;
+  const plotHeight = box.h;
   const pad = { l: 44, r: right.length ? 44 : 8, t: 6, b: dates ? 16 : 6 };
   const plotW = width - pad.l - pad.r;
-  const plotH = height - pad.t - pad.b;
+  const plotH = plotHeight - pad.t - pad.b;
   const n = candles?.c.length ?? bars?.values.length ?? stacks?.[0]?.values.length ?? traces[0]?.values.length ?? right[0]?.values.length ?? 1;
   const leftValues = [
     ...traces.flatMap((trace) => trace.values),
@@ -695,7 +712,7 @@ function Plot({
   const noteY = pad.t + noteRow * cellH + 10;
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-full w-full" role="img">
+    <svg ref={svgRef} viewBox={`0 0 ${width} ${plotHeight}`} className="block h-full w-full" role="img">
       {leftAxis.ticks.map((tick) => (
         <g key={`l${tick}`}>
           <line x1={pad.l} x2={width - pad.r} y1={yL(tick)} y2={yL(tick)} stroke="#ecebe6" />
@@ -784,8 +801,8 @@ function Plot({
       ))}
       {dates && (
         <g>
-          <text x={pad.l} y={height - 3} fill="#6b6860" fontSize="9" fontFamily="DM Mono, monospace">{dates[0]}</text>
-          <text x={width - pad.r} y={height - 3} textAnchor="end" fill="#6b6860" fontSize="9" fontFamily="DM Mono, monospace">{dates[dates.length - 1]}</text>
+          <text x={pad.l} y={plotHeight - 3} fill="#6b6860" fontSize="9" fontFamily="DM Mono, monospace">{dates[0]}</text>
+          <text x={width - pad.r} y={plotHeight - 3} textAnchor="end" fill="#6b6860" fontSize="9" fontFamily="DM Mono, monospace">{dates[dates.length - 1]}</text>
         </g>
       )}
       {note && (
