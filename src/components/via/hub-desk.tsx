@@ -559,7 +559,7 @@ export function ForwardBoard({ pane, engine, onEngine }: { pane: BoardPane; engi
           {pane === "group" ? "族群輪動" : pane === "flow" ? "全球資金" : pane === "macro" ? "全球總經" : "大盤"}
         </h3>
         <p className="font-mono text-[10px] text-mute">
-          SYNCHRONIZER 只對接、不重算。κ、證據、族群、營收粒度寫進 hub 指紋；按同步且指紋變了才升版，相同則零變更。κ 是 tanh 的分母，快照沒有 z，所以不回推 FIS。證據只篩指數列：T1 真實流，T4 合成估計。族群只篩輪動表。月營收在個股四圖：年度＝四季加總，季度＝單季，月＝0.31/0.34/0.35 拆月且三個月加總等於該季，不是 MOPS。
+          SYNCHRONIZER 只對接、不重算。κ、證據、族群、營收粒度寫進 hub 指紋；按同步且完整內容變了才升版；短指紋只作提示，相同短碼仍須比對內容。κ 是 tanh 的分母，快照沒有 z，所以不回推 FIS。證據只篩指數列：T1 真實流，T4 合成估計。族群只篩輪動表。月營收在個股四圖：年度＝四季加總，季度＝單季，月＝0.31/0.34/0.35 拆月且三個月加總等於該季，不是 MOPS。
         </p>
       </header>
       {(pane === "mkt" || pane === "flow") && (

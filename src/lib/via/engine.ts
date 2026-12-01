@@ -1,3 +1,7 @@
+import type { VqgPrefs } from "@/lib/vqg/contract";
+import { VQG_CATALOG } from "@/lib/vqg/catalog";
+import { def_canonicalize as canonicalize, def_fingerprint as fingerprint, def_matchesContent, def_syncContent } from "@/lib/via/synchronizer";
+export { def_fingerprint as fingerprint } from "@/lib/via/synchronizer";
 import { CHART_SPEC, CL_CARDS, COV_ROWS, SPEC_PALS, TW_PANELS, VAP_CHARTS, VAP_GROUPS, VAP_PALS } from "@/lib/via/registry";
 import { companyDesk } from "@/lib/via/company";
 import { seriesFor, type Period } from "@/lib/via/stock";
@@ -88,6 +92,8 @@ export type Binding = {
   expectedRevision: number;
   fingerprint: string;
   docked: boolean;
+  contentCanonical?: string;
+  syncProtocol?: string;
 };
 
 export type JournalEntry = {
@@ -133,6 +139,7 @@ export type Overlay = {
   vap: VapPrefs;
   stock: StockPrefs;
   engine: EngineParams;
+  vqg: VqgPrefs;
 };
 
 export const FACTORS: { id: string; name: string; en: string; weight: number; beta: number; z: number }[] = [
@@ -179,26 +186,6 @@ const KNOWN = new Set([
   "tokens",
 ]);
 
-function canonicalize(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (Array.isArray(value)) return `[${value.map(canonicalize).join(",")}]`;
-  const obj = value as Record<string, unknown>;
-  return `{${Object.keys(obj)
-    .sort()
-    .map((key) => `${JSON.stringify(key)}:${canonicalize(obj[key])}`)
-    .join(",")}}`;
-}
-
-export function fingerprint(value: unknown): string {
-  const text = canonicalize(value);
-  let hash = 2166136261;
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
-}
-
 function preview(value: unknown): string {
   const text = typeof value === "string" ? value : canonicalize(value);
   return text.length > 72 ? `${text.slice(0, 72)}…` : text;
@@ -240,13 +227,12 @@ export function fxModel(z: Record<string, number>) {
 }
 
 export function buildRaw(id: TemplateId, overlay: Overlay): Record<string, unknown> {
-  if (id === "tw-desk") return buildTw(overlay);
-  if (id === "spec-desk") return buildSpec(overlay);
-  if (id === "usd-fx-rates") return buildFx(overlay);
-  if (id === "vcgc-backend") return buildBackend(overlay);
-  if (id === "hub") return buildHub(overlay);
-  if (id === "systems") return buildSystems();
-  return buildForeign();
+  const doc = id === "tw-desk" ? buildTw(overlay) : id === "spec-desk" ? buildSpec(overlay)
+    : id === "usd-fx-rates" ? buildFx(overlay) : id === "vcgc-backend" ? buildBackend(overlay)
+    : id === "hub" ? buildHub(overlay) : id === "systems" ? buildSystems() : buildForeign();
+  return { ...doc, notes: [...(Array.isArray(doc.notes) ? doc.notes : []),
+    { id: "vqg-contract", label: "VQG資料與定義", value: canonicalize({ definition: VQG_CATALOG.revision, ...overlay.vqg }) },
+  ] };
 }
 
 function buildFx(overlay: Overlay): Record<string, unknown> {
@@ -531,66 +517,26 @@ export function adapt(doc: Record<string, unknown>): View {
   };
 }
 
-export function viewFingerprint(view: View): string {
-  return fingerprint({
-    templateId: view.templateId,
-    title: view.title,
-    kpis: view.kpis,
-    series: view.series,
-    panels: view.panels,
-    notes: view.notes,
-    gaps: view.gaps,
-    unmapped: view.unmapped,
-    stripped: view.stripped.map((item) => item.key),
-  });
+export function def_viewContent(view: View) {
+  return {
+    templateId: view.templateId, title: view.title, subtitle: view.subtitle, source: view.source,
+    kpis: view.kpis, series: view.series, panels: view.panels, notes: view.notes,
+    gaps: view.gaps, unmapped: view.unmapped, stripped: view.stripped.map((item) => item.key),
+  };
+}
+
+export function viewFingerprint(view: View): string { return fingerprint(def_viewContent(view)); }
+
+export function viewMatchesBinding(binding: Binding | undefined, view: View): boolean {
+  return def_matchesContent(binding, def_viewContent(view));
 }
 
 export function syncTemplate(binding: Binding | undefined, view: View, forceConflict: boolean): {
-  binding: Binding;
-  status: SyncStatus;
-  note: string;
-  changed: boolean;
+  binding: Binding; status: SyncStatus; note: string; changed: boolean;
 } {
-  const id = view.templateId as TemplateId;
-  const fp = viewFingerprint(view);
-  const current: Binding = binding ?? {
-    templateId: id,
-    revision: 0,
-    expectedRevision: 0,
-    fingerprint: "",
-    docked: false,
-  };
-  const expected = forceConflict ? Math.max(0, current.revision - 1) : current.expectedRevision;
+  const result = def_syncContent(binding, view.templateId as TemplateId, def_viewContent(view), forceConflict);
   const drift = view.stripped.length ? `配色覆寫 ${view.stripped.length} 條已剝離。` : "";
-  if (current.docked && expected !== current.revision) {
-    return {
-      binding: { ...current, expectedRevision: expected },
-      status: "CONFLICT",
-      note: `前置版 ${expected} ≠ 現版 ${current.revision}。未寫入。${drift}`,
-      changed: expected !== current.expectedRevision,
-    };
-  }
-  if (current.docked && current.fingerprint === fp) {
-    return {
-      binding: current,
-      status: "NOOP",
-      note: `零變更。版 ${current.revision} 不增加。${drift}`,
-      changed: false,
-    };
-  }
-  const revision = current.revision + 1;
-  return {
-    binding: {
-      templateId: id,
-      revision,
-      expectedRevision: revision,
-      fingerprint: fp,
-      docked: true,
-    },
-    status: "COMMIT",
-    note: `寫入版 ${revision}。${drift || "槽位已對接。"}`,
-    changed: true,
-  };
+  return { ...result, note: result.note + drift };
 }
 
 export function initialBindings(overlay: Overlay): Record<TemplateId, Binding | undefined> {
@@ -622,7 +568,7 @@ export function initialJournal(overlay: Overlay): JournalEntry[] {
       status: "COMMIT" as const,
       revision: binding.revision,
       fingerprint: binding.fingerprint,
-      note: "開機對接。內容指紋納入槽位，不含被剝離的顏色。",
+      note: "開機對接。完整內容納入槽位，不含被剝離的顏色值；短碼僅供辨識。",
     };
   });
 }
@@ -631,7 +577,7 @@ export function lockDocument() {
   return {
     id: LOCK_ID,
     source: LOCK_SOURCE,
-    rule: "模板不得改視覺值。同步只提交槽位。相同指紋第二次套用為 NOOP。",
+    rule: "模板不得改視覺值。同步只提交槽位。完整內容相同才為 NOOP，短指紋不作相等證明。",
     vars: LOCKED_VARS,
     swatches: LOCK_SWATCHES,
   };
@@ -668,6 +614,7 @@ export const DEFAULT_OVERLAY: Overlay = {
     order: TW_PANELS.map((panel) => panel.id),
     inst: "single",
   },
+  vqg: { receipt: "NOT_CONNECTED", basis: "NET", selected: ["rsi14", "macd_hist", "kd_k"] },
   engine: {
     kappa: 1,
     tier: "all",

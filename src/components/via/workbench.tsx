@@ -1,3 +1,5 @@
+import { VqgDesk, VqgDefinitions, VqgInputs, VqgSystems } from "@/components/via/vqg-desk";
+import type { VqgPrefs } from "@/lib/vqg/contract";
 import { useMemo, useRef, useState, useEffect } from "react";
 import { RefreshCw, Unplug } from "lucide-react";
 import {
@@ -12,7 +14,7 @@ import {
   initialJournal,
   lockDocument,
   syncTemplate,
-  viewFingerprint,
+  viewMatchesBinding,
   formatFigure,
   type Binding,
   type JournalEntry,
@@ -68,15 +70,21 @@ const NEXT_LAMP: Record<Lamp, Lamp> = {
 };
 
 const SYSTEM_GATES: { id: string; name: string; owner: string; lamp: Lamp; detail: string }[] = [
-  { id: "vap", name: "VAP", owner: "繪圖", lamp: "GREEN", detail: "視覺鎖定 · 模板" },
-  { id: "vcgc", name: "VCGC", owner: "啟動", lamp: "YELLOW", detail: "MCP 上限 5 · 先預覽再套用" },
-  { id: "vdf", name: "VDF", owner: "資料", lamp: "GREEN", detail: "OutputHeaders r34 · 六表" },
-  { id: "vrn", name: "VRN", owner: "擷取", lamp: "GREEN", detail: "E1 · 內容 IR" },
-  { id: "vqg", name: "VQG", owner: "驗收", lamp: "GREEN", detail: "E2E 54/54" },
+  { id: "vap", name: "VAP", owner: "繪圖", lamp: "YELLOW", detail: "介面已整合 · 待畫面驗收" },
+  { id: "vcgc", name: "VCGC", owner: "治理", lamp: "GRAY", detail: "本輪治理收據未接" },
+  { id: "vdf", name: "VDF", owner: "資料", lamp: "GRAY", detail: "待讀取Parquet來源" },
+  { id: "vrn", name: "VRN", owner: "擷取", lamp: "GRAY", detail: "本輪未接實機收據" },
+  { id: "vqg", name: "VQG", owner: "定義／計算", lamp: "YELLOW", detail: "候選核心 · 待正式驗收" },
 ];
 
-const PANES: { id: BoardPane | "stock"; label: string }[] = [
-  { id: "stock", label: "個股" },
+type WorkPane = BoardPane | "stock" | "vqg" | "definitions" | "inputs" | "integration";
+
+const PANES: { id: WorkPane; label: string }[] = [
+  { id: "integration", label: "五系統" },
+  { id: "vqg", label: "VQG資料" },
+  { id: "definitions", label: "指標定義" },
+  { id: "inputs", label: "原始資料清單" },
+  { id: "stock", label: "示範個股" },
   { id: "group", label: "族群" },
   { id: "mkt", label: "大盤" },
   { id: "flow", label: "全球資金" },
@@ -114,7 +122,7 @@ export function Workbench() {
   const [bindings, setBindings] = useState(() => initialBindings(DEFAULT_OVERLAY));
   const [journal, setJournal] = useState<JournalEntry[]>(() => initialJournal(DEFAULT_OVERLAY));
   const [leftOn, setLeftOn] = useState(false);
-  const [pane, setPane] = useState<BoardPane | "stock" | null>("stock");
+  const [pane, setPane] = useState<WorkPane | null>("vqg");
   const [query, setQuery] = useState("");
   const [seq, setSeq] = useState(5);
   const stage = useStageMode();
@@ -122,9 +130,9 @@ export function Workbench() {
   const raw = useMemo(() => buildRaw(active, overlay), [active, overlay]);
   const view = useMemo(() => adapt(raw), [raw]);
   const binding = bindings[active];
-  const fp = viewFingerprint(view);
-  const dirty = !binding?.docked || binding.fingerprint !== fp;
-  const headline = dirty ? "YELLOW" : view.gaps.some((gap) => gap.level === "YELLOW") ? "YELLOW" : view.stripped.length ? "YELLOW" : "GREEN";
+  const dirty = !viewMatchesBinding(binding, view);
+  const candidatePane = ["vqg", "integration", "definitions", "inputs"].includes(pane ?? "");
+  const headline = dirty || candidatePane ? "YELLOW" : view.gaps.some((gap) => gap.level === "YELLOW") ? "YELLOW" : view.stripped.length ? "YELLOW" : "GREEN";
 
   function push(entry: Omit<JournalEntry, "id" | "at">) {
     setSeq((n) => n + 1);
@@ -220,14 +228,7 @@ export function Workbench() {
                   const lamp = overlay.lamps[gate.id] ?? gate.lamp;
                   return (
                     <li key={gate.id}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setOverlay((prev) => ({
-                            ...prev,
-                            lamps: { ...prev.lamps, [gate.id]: NEXT_LAMP[prev.lamps[gate.id] ?? gate.lamp] },
-                          }))
-                        }
+                      <div
                         className="flex w-full items-baseline justify-between gap-2 border border-line px-2 py-1.5 text-left"
                       >
                         <span>
@@ -235,7 +236,7 @@ export function Workbench() {
                           <span className="mt-0.5 block font-mono text-[10px] text-mute">{gate.owner} · {gate.detail}</span>
                         </span>
                         <span className={`shrink-0 font-mono text-[10px] ${lamp === "GREEN" ? "text-down" : lamp === "RED" ? "text-up" : lamp === "YELLOW" ? "text-amber" : "text-mute"}`}>{LAMP_TEXT[lamp]}</span>
-                      </button>
+                      </div>
                     </li>
                   );
                 })}
@@ -304,6 +305,7 @@ export function Workbench() {
             onPane={setPane}
             onDownload={downloadLock}
             onRevenue={(revenue) => setOverlay((prev) => ({ ...prev, engine: { ...prev.engine, revenue } }))}
+            onVqg={(patch) => setOverlay((prev) => ({ ...prev, vqg: { ...prev.vqg, ...patch } }))}
             onEngine={(patch) => setOverlay((prev) => ({ ...prev, engine: { ...prev.engine, ...patch } }))}
             onClearExpected={() =>
               setBindings((prev) => {
@@ -368,6 +370,7 @@ function TemplateStage({
   onDownload,
   onRevenue,
   onEngine,
+  onVqg,
 }: {
   view: View;
   binding: Binding | undefined;
@@ -382,12 +385,14 @@ function TemplateStage({
   onVap: (patch: Partial<VapPrefs>) => void;
   onStock: (patch: Partial<StockPrefs>) => void;
   onClearExpected: () => void;
-  pane: BoardPane | "stock" | null;
-  onPane: (pane: BoardPane | "stock" | null) => void;
+  pane: WorkPane | null;
+  onPane: (pane: WorkPane | null) => void;
   onDownload: () => void;
   onRevenue: (revenue: Overlay["engine"]["revenue"]) => void;
   onEngine: (patch: Partial<Overlay["engine"]>) => void;
+  onVqg: (patch: Partial<VqgPrefs>) => void;
 }) {
+  const integrationPane = pane === "vqg" || pane === "definitions" || pane === "inputs" || pane === "integration";
   const conflict = binding?.docked && binding.expectedRevision !== binding.revision;
   const closes = view.templateId === "tw-desk" ? seriesFor(overlay.stock.symbol, "20D").c : [];
   const dayUp = view.kpis.find((kpi) => kpi.id === "px")?.tone !== "down";
@@ -400,7 +405,7 @@ function TemplateStage({
           <p className="font-mono text-eb text-mute">{view.subtitle}</p>
         </div>
         <p className="font-mono text-eb text-mute">
-          {mode === "split" ? "橫向" : "直向"} · {dirty ? "未同步" : "已對上指紋"}
+          {mode === "split" ? "橫向" : "直向"} · {dirty ? "未同步" : "完整內容已同步"}
         </p>
       </header>
 
@@ -418,7 +423,8 @@ function TemplateStage({
         </p>
       )}
 
-      <div className="via-scards" style={{ gridTemplateColumns: `repeat(${Math.max(view.kpis.length, 1)}, minmax(0, 1fr))` }}>
+      {!integrationPane && <p className="border-b border-line px-3 py-1 text-xs text-amber">既有示範模板／有日期的歷史快照；不是本機即時驗收狀態。</p>}
+      {!integrationPane && <div className="via-scards" style={{ gridTemplateColumns: `repeat(${Math.max(view.kpis.length, 1)}, minmax(0, 1fr))` }}>
         {view.kpis.map((kpi, index) => (
           <div key={kpi.id} className="via-sc">
             {kpi.id === "px" && closes.length > 1 && <CloseWash values={closes} up={dayUp} />}
@@ -427,7 +433,7 @@ function TemplateStage({
             <p className="h">{index === view.kpis.length - 1 ? `${kpi.hint} · 單位 K` : kpi.hint}</p>
           </div>
         ))}
-      </div>
+      </div>}
 
       <div className="flex gap-1 overflow-x-auto border-b border-line px-3 py-1">
         {PANES.map((item) => (
@@ -442,7 +448,7 @@ function TemplateStage({
         ))}
       </div>
 
-      {pane === "stock" ? (
+      {pane === "integration" ? <VqgSystems /> : pane === "vqg" ? <VqgDesk prefs={overlay.vqg} onPrefs={onVqg} /> : pane === "definitions" ? <VqgDefinitions /> : pane === "inputs" ? <VqgInputs /> : pane === "stock" ? (
         <Resonance
           stock={overlay.stock}
           onStock={onStock}
