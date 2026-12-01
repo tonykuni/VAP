@@ -1,18 +1,18 @@
-# VAP
+# VAP · VQG / VIA 整合
 
-VeritasAutoPlot. One engine: SYNCHRONIZER. It docks a template by an FNV-1a 32-bit fingerprint. A changed fingerprint commits the next revision. The same fingerprint is a no-op. A mismatched expected revision conflicts and does not write.
+VDF擷取 → Parquet正本 → DuckDB讀取 → VQG定義與計算 → VAP呈現。VCGC與VRN透過自己的資料／收據介面接入，保留各自管理器。
 
-The locked header stays put: a 60px seal lined up with the three-line status block.
+介面新增五系統、VQG資料、220筆來源定義矩陣（不是220種算法）及32類原始資料需求。正式資料預設扣當沖量值，保留缺值與證據；可勾選指標及使用簡易Pivot。沒有來源時顯示待接，不以示範代替。既有個股與拆月營收明示合成；FIS仍為2026-06-29快照，κ不回推／重算。
 
-One left rail, and its bottom lines up with the stage. Shut it is 1.65rem; open it is at most 15.5rem or 42vw, in 180ms. The rail is the system gates: VAP, VCGC, VDF, VRN, VQG. There is no right rail. Symbol, period, and the chart controls sit in a scaled dock on the price chart.
+VAP引擎仍為SYNCHRONIZER：FNV短碼作提示，完整canonical內容決定NOOP，版本不符仍CONFLICT。VQG CORE為獨立候選計算模組；正式數值等價、本機資料庫及回測驗收尚待完成。
 
-Cards sit on one row and split the width evenly. There is no collapse tab and no mark icon. The rightmost card is in thousands, labeled K. Chinese labels are 12px. Figures are 21px.
-
-The stock board has two stacked flow charts, margin and short, in lots. Fundamentals are four charts, two by two. Annual sums the quarters. Month splits a quarter 0.31 / 0.34 / 0.35 and the three months add back to that quarter. That split is not an MOPS print.
-
-Global flow and group rotation use the 2026-06-29 FIS snapshot. Macro rows from the extraction register stay blank until a real source is attached. Kappa is recorded in the hub note and is not used to recompute FIS.
-
-```bash
-npm install
+```text
+npm ci
 npm run dev
+npm run test:vqg
+npm run test:matrix
+npm run typecheck
+npm run build
 ```
+
+本機VQG橋接與Parquet輸出可用`vqg:serve`／`vqg:export`，須先設定VDF來源。完整分工、欄位、參數、HTTP／收據契約、風險與階段計畫見[整合規格](docs/VIA_Integration_v0100.md)。Node DuckDB只由本機bridge載入，前端不假裝能直接存取個人硬碟。

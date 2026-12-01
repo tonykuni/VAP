@@ -55,6 +55,7 @@ export function Resonance({
 
   return (
     <div className="border-t border-line">
+      <p className="border-b border-line px-3 py-1 text-xs text-amber">示範資料 · 價格、籌碼、財報及拆月營收為合成範例，尚未連接VDF。</p>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <label className="font-mono text-eb text-mute">
           代號
@@ -597,7 +598,7 @@ export function FlowBoard({
 
 type StackSeries = { values: number[]; color: string };
 
-function Plot({
+export function Plot({
   traces = [],
   right = [],
   bars,
@@ -612,7 +613,7 @@ function Plot({
 }: {
   traces?: Trace[];
   right?: Trace[];
-  bars?: { values: number[]; color: (value: number, index: number) => string };
+  bars?: { values: Nums; color: (value: number, index: number) => string };
   stacks?: StackSeries[];
   candles?: { o: number[]; h: number[]; l: number[]; c: number[] };
   guides?: number[];
@@ -653,7 +654,7 @@ function Plot({
     ...(benchmark != null ? [benchmark] : []),
   ].filter((value): value is number => value != null && Number.isFinite(value));
   const rightValues = right.flatMap((trace) => trace.values).filter((value): value is number => value != null && Number.isFinite(value));
-  const signed = leftValues.some((value) => value < 0) || Boolean(bars?.values.some((value) => value < 0)) || Boolean(stacks?.some((series) => series.values.some((value) => value < 0)));
+  const signed = leftValues.some((value) => value < 0) || Boolean(bars?.values.some((value) => value != null && value < 0)) || Boolean(stacks?.some((series) => series.values.some((value) => value < 0)));
   const leftAxis = lockAxis(leftValues.length ? leftValues : [0, 1], signed || Boolean(bars) || Boolean(stacks));
   const rightAxis = lockAxis(rightValues.length ? rightValues : [0, 1], rightValues.some((value) => value < 0));
   const yL = scale(leftAxis.range, pad.t, plotH);
@@ -680,7 +681,7 @@ function Plot({
     if (value != null && Number.isFinite(value)) mark(x(index), yR(value));
   }));
   candles?.c.forEach((_, index) => markSpan(x(index), yL(candles.h[index]), yL(candles.l[index])));
-  bars?.values.forEach((value, index) => markSpan(x(index), yL(0), yL(value)));
+  bars?.values.forEach((value, index) => { if (value != null) markSpan(x(index), yL(0), yL(value)); });
   if (stacks?.[0]) {
     stacks[0].values.forEach((_, index) => {
       let up = 0;
@@ -776,6 +777,7 @@ function Plot({
         );
       })}
       {bars && bars.values.map((value, index) => {
+        if (value == null) return null;
         const zero = yL(0);
         const y = yL(value);
         const top = Math.min(zero, y);
