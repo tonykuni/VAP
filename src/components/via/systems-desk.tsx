@@ -28,7 +28,7 @@ export function SystemsDesk() {
   return (
     <div className="via-stack">
       <p className="text-[10.5px] leading-snug text-ink-2">
-        這張台是 VeritasAutoPlot。它管繪圖、視覺鎖定和模板。下面四個介面由 VCGC 啟動後才展開，配色仍用這一把鎖。
+        這張台是 VeritasAutoPlot。引擎只有 SYNCHRONIZER：參數寫進指紋，同步才升版。VCGC 只啟動介面。
       </p>
       <button type="button" onClick={() => setOn(true)} disabled={on} className={`h-8 border px-2 text-xs ${on ? "border-line text-mute" : "border-ink bg-ink text-paper"}`}>
         {on ? "VCGC 已啟動" : "啟動 VCGC · 展開四個介面"}

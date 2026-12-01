@@ -27,10 +27,11 @@ import {
 } from "@/lib/via/engine";
 import { PlotlyBoard } from "@/components/via/plotly-board";
 import { SpecDesk } from "@/components/via/spec-desk";
-import { HubDesk } from "@/components/via/hub-desk";
+import { HubDesk, ForwardBoard, type BoardPane } from "@/components/via/hub-desk";
+import { Resonance } from "@/components/via/resonance";
 import { SystemsDesk } from "@/components/via/systems-desk";
 import { TwDesk } from "@/components/via/tw-desk";
-import { seriesFor, PERIODS, SYMBOLS } from "@/lib/via/stock";
+import { seriesFor } from "@/lib/via/stock";
 
 const TONE: Record<Tone, string> = {
   up: "text-up",
@@ -66,6 +67,22 @@ const NEXT_LAMP: Record<Lamp, Lamp> = {
   GRAY: "GREEN",
 };
 
+const SYSTEM_GATES: { id: string; name: string; owner: string; lamp: Lamp; detail: string }[] = [
+  { id: "vap", name: "VAP", owner: "繪圖", lamp: "GREEN", detail: "視覺鎖定 · 模板" },
+  { id: "vcgc", name: "VCGC", owner: "啟動", lamp: "YELLOW", detail: "MCP 上限 5 · 先預覽再套用" },
+  { id: "vdf", name: "VDF", owner: "資料", lamp: "GREEN", detail: "OutputHeaders r34 · 六表" },
+  { id: "vrn", name: "VRN", owner: "擷取", lamp: "GREEN", detail: "E1 · 內容 IR" },
+  { id: "vqg", name: "VQG", owner: "驗收", lamp: "GREEN", detail: "E2E 54/54" },
+];
+
+const PANES: { id: BoardPane | "stock"; label: string }[] = [
+  { id: "stock", label: "個股" },
+  { id: "group", label: "族群" },
+  { id: "mkt", label: "大盤" },
+  { id: "flow", label: "全球資金" },
+  { id: "macro", label: "全球總經" },
+];
+
 function LampTag({ lamp }: { lamp: Lamp }) {
   return (
     <span className={`inline-flex h-6 items-center gap-1 rounded-sm px-2 font-mono text-xs ${LAMP_CLASS[lamp]}`}>
@@ -97,6 +114,7 @@ export function Workbench() {
   const [bindings, setBindings] = useState(() => initialBindings(DEFAULT_OVERLAY));
   const [journal, setJournal] = useState<JournalEntry[]>(() => initialJournal(DEFAULT_OVERLAY));
   const [leftOn, setLeftOn] = useState(false);
+  const [pane, setPane] = useState<BoardPane | "stock" | null>("stock");
   const [query, setQuery] = useState("");
   const [seq, setSeq] = useState(5);
   const stage = useStageMode();
@@ -192,77 +210,36 @@ export function Workbench() {
         <aside className={`via-side ${leftOn ? "is-open" : ""}`}>
           <button type="button" className="via-sidetab" aria-expanded={leftOn} onClick={() => setLeftOn((open) => !open)}>
             <i className="via-caret" aria-hidden="true" />
-            參數
+            GATE
           </button>
           <div className="via-sidebody" aria-hidden={!leftOn}>
             <section className="border border-line bg-paper p-2.5">
-              <h2 className="font-mono text-[8px] tracking-widest text-mute">輸入</h2>
-              <label className="mt-1 block font-mono text-[10px] text-mute">
-                代碼
-                <select
-                  aria-label="代碼"
-                  value={overlay.stock.symbol}
-                  onChange={(event) => setOverlay((prev) => ({ ...prev, stock: { ...prev.stock, symbol: event.target.value } }))}
-                  className="mt-0.5 h-8 w-full border border-line bg-paper px-1 text-xs text-ink"
-                >
-                  {SYMBOLS.map((item) => (
-                    <option key={item.code} value={item.code}>{item.code} {item.name}</option>
-                  ))}
-                </select>
-              </label>
-              <p className="mt-2 font-mono text-[10px] text-mute">期間</p>
-              <div className="mt-0.5 grid grid-cols-4 gap-1">
-                {PERIODS.map((period) => (
-                  <button
-                    key={period}
-                    type="button"
-                    onClick={() => setOverlay((prev) => ({ ...prev, stock: { ...prev.stock, period } }))}
-                    className={`h-7 border font-mono text-[10px] ${overlay.stock.period === period ? "border-ink bg-ink text-paper" : "border-line"}`}
-                  >
-                    {period}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-2 font-mono text-[10px] text-mute">法人</p>
-              <div className="mt-0.5 grid grid-cols-2 gap-1">
-                {(["single", "cum"] as const).map((inst) => (
-                  <button
-                    key={inst}
-                    type="button"
-                    onClick={() => setOverlay((prev) => ({ ...prev, stock: { ...prev.stock, inst } }))}
-                    className={`h-7 border font-mono text-[10px] ${overlay.stock.inst === inst ? "border-ink bg-ink text-paper" : "border-line"}`}
-                  >
-                    {inst === "single" ? "單日" : "累積"}
-                  </button>
-                ))}
-              </div>
-              <label className="mt-2 block font-mono text-[10px] text-mute">
-                線粗
-                <input aria-label="線粗" type="number" min={0.5} max={6} step={0.5} value={overlay.vap.lineWidth} onChange={(event) => setOverlay((prev) => ({ ...prev, vap: { ...prev.vap, lineWidth: Number(event.target.value) } }))} className="mt-0.5 h-8 w-full border border-line bg-paper px-1 text-xs text-ink" />
-              </label>
-              <label className="mt-2 block font-mono text-[10px] text-mute">
-                填色
-                <input aria-label="填色" type="number" min={0} max={1} step={0.05} value={overlay.vap.fillOpacity} onChange={(event) => setOverlay((prev) => ({ ...prev, vap: { ...prev.vap, fillOpacity: Number(event.target.value) } }))} className="mt-0.5 h-8 w-full border border-line bg-paper px-1 text-xs text-ink" />
-              </label>
-              <label className="mt-2 block font-mono text-[10px] text-mute">
-                線透明
-                <input aria-label="線透明" type="number" min={0} max={1} step={0.05} value={overlay.vap.lineOpacity} onChange={(event) => setOverlay((prev) => ({ ...prev, vap: { ...prev.vap, lineOpacity: Number(event.target.value) } }))} className="mt-0.5 h-8 w-full border border-line bg-paper px-1 text-xs text-ink" />
-              </label>
-              <div className="mt-2 grid grid-cols-2 gap-1">
-                <button type="button" onClick={() => setOverlay((prev) => ({ ...prev, vap: { ...prev.vap, frame: !prev.vap.frame } }))} className={`h-7 border font-mono text-[10px] ${overlay.vap.frame ? "border-ink bg-ink text-paper" : "border-line"}`}>外框</button>
-                <button type="button" onClick={() => setOverlay((prev) => ({ ...prev, vap: { ...prev.vap, grid: !prev.vap.grid } }))} className={`h-7 border font-mono text-[10px] ${overlay.vap.grid ? "border-ink bg-ink text-paper" : "border-line"}`}>格線</button>
-              </div>
-              <label className="mt-2 flex h-7 items-center gap-2 font-mono text-[10px] text-ink">
-                <input
-                  type="checkbox"
-                  checked={overlay.vap.visualLock}
-                  onChange={(event) => setOverlay((prev) => ({ ...prev, vap: { ...prev.vap, visualLock: event.target.checked, palette: event.target.checked ? "via" : prev.vap.palette } }))}
-                />
-                視覺鎖定
-              </label>
-              <button type="button" onClick={downloadLock} className="mt-2 h-7 w-full border border-line text-xs">
-                下載鎖定 JSON
-              </button>
+              <h2 className="font-mono text-[8px] tracking-widest text-mute">系統 GATE</h2>
+              <ul className="mt-1 flex flex-col gap-1">
+                {SYSTEM_GATES.map((gate) => {
+                  const lamp = overlay.lamps[gate.id] ?? gate.lamp;
+                  return (
+                    <li key={gate.id}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOverlay((prev) => ({
+                            ...prev,
+                            lamps: { ...prev.lamps, [gate.id]: NEXT_LAMP[prev.lamps[gate.id] ?? gate.lamp] },
+                          }))
+                        }
+                        className="flex w-full items-baseline justify-between gap-2 border border-line px-2 py-1.5 text-left"
+                      >
+                        <span>
+                          <span className="text-xs font-medium">{gate.name}</span>
+                          <span className="mt-0.5 block font-mono text-[10px] text-mute">{gate.owner} · {gate.detail}</span>
+                        </span>
+                        <span className={`shrink-0 font-mono text-[10px] ${lamp === "GREEN" ? "text-down" : lamp === "RED" ? "text-up" : lamp === "YELLOW" ? "text-amber" : "text-mute"}`}>{LAMP_TEXT[lamp]}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </section>
 
             <section className="border border-line bg-paper p-2.5">
@@ -276,6 +253,7 @@ export function Workbench() {
                         type="button"
                         onClick={() => {
                           setActive(item.id);
+                          setPane(null);
                           setQuery("");
                         }}
                         className={`flex w-full flex-col items-start gap-0.5 border px-2 py-1.5 text-left ${
@@ -322,6 +300,11 @@ export function Workbench() {
             onPulse={() => setOverlay((prev) => ({ ...prev, pulse: prev.pulse + 1 }))}
             onVap={(patch) => setOverlay((prev) => ({ ...prev, vap: { ...prev.vap, ...patch } }))}
             onStock={(patch) => setOverlay((prev) => ({ ...prev, stock: { ...prev.stock, ...patch } }))}
+            pane={pane}
+            onPane={setPane}
+            onDownload={downloadLock}
+            onRevenue={(revenue) => setOverlay((prev) => ({ ...prev, engine: { ...prev.engine, revenue } }))}
+            onEngine={(patch) => setOverlay((prev) => ({ ...prev, engine: { ...prev.engine, ...patch } }))}
             onClearExpected={() =>
               setBindings((prev) => {
                 const item = prev[active];
@@ -335,6 +318,14 @@ export function Workbench() {
       </div>
     </div>
   );
+}
+
+function asThousands(raw: string): string {
+  const n = Number(raw.replace(/,/g, ""));
+  if (!Number.isFinite(n)) return formatFigure(raw);
+  const k = n / 1000;
+  const text = Math.abs(k) >= 100 ? k.toFixed(0) : k.toFixed(2);
+  return `${formatFigure(text)}K`;
 }
 
 function CloseWash({ values, up }: { values: number[]; up: boolean }) {
@@ -372,6 +363,11 @@ function TemplateStage({
   onVap,
   onStock,
   onClearExpected,
+  pane,
+  onPane,
+  onDownload,
+  onRevenue,
+  onEngine,
 }: {
   view: View;
   binding: Binding | undefined;
@@ -386,6 +382,11 @@ function TemplateStage({
   onVap: (patch: Partial<VapPrefs>) => void;
   onStock: (patch: Partial<StockPrefs>) => void;
   onClearExpected: () => void;
+  pane: BoardPane | "stock" | null;
+  onPane: (pane: BoardPane | "stock" | null) => void;
+  onDownload: () => void;
+  onRevenue: (revenue: Overlay["engine"]["revenue"]) => void;
+  onEngine: (patch: Partial<Overlay["engine"]>) => void;
 }) {
   const conflict = binding?.docked && binding.expectedRevision !== binding.revision;
   const closes = view.templateId === "tw-desk" ? seriesFor(overlay.stock.symbol, "20D").c : [];
@@ -417,18 +418,47 @@ function TemplateStage({
         </p>
       )}
 
-      <div className="via-scards">
-        {view.kpis.map((kpi) => (
+      <div className="via-scards" style={{ gridTemplateColumns: `repeat(${Math.max(view.kpis.length, 1)}, minmax(0, 1fr))` }}>
+        {view.kpis.map((kpi, index) => (
           <div key={kpi.id} className="via-sc">
             {kpi.id === "px" && closes.length > 1 && <CloseWash values={closes} up={dayUp} />}
-            <p className={`v ${TONE[kpi.tone] ?? ""}`}>{formatFigure(kpi.value)}</p>
+            <p className={`v ${TONE[kpi.tone] ?? ""}`}>{index === view.kpis.length - 1 ? asThousands(kpi.value) : formatFigure(kpi.value)}</p>
             <p className="l">{kpi.label}</p>
-            <p className="h font-mono text-[10px]">{kpi.hint}</p>
+            <p className="h">{index === view.kpis.length - 1 ? `${kpi.hint} · 單位 K` : kpi.hint}</p>
           </div>
         ))}
       </div>
 
-      {view.templateId === "spec-desk" ? (
+      <div className="flex gap-1 overflow-x-auto border-b border-line px-3 py-1">
+        {PANES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onPane(item.id)}
+            className={`h-7 shrink-0 border px-2 text-xs ${pane === item.id ? "border-ink bg-ink text-paper" : "border-line"}`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {pane === "stock" ? (
+        <Resonance
+          stock={overlay.stock}
+          onStock={onStock}
+          vap={overlay.vap}
+          onVap={onVap}
+          onDownload={onDownload}
+          revenue={overlay.engine.revenue}
+          onRevenue={onRevenue}
+        />
+      ) : pane ? (
+        <ForwardBoard
+          pane={pane}
+          engine={overlay.engine}
+          onEngine={onEngine}
+        />
+      ) : view.templateId === "spec-desk" ? (
         <SpecDesk overlay={overlay} onVap={onVap} onStock={onStock} />
       ) : view.templateId === "tw-desk" ? (
         <TwDesk overlay={overlay} onStock={onStock} />

@@ -3,6 +3,9 @@
 @theme {
   --font-sans: "DM Sans", "Noto Sans TC", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Syne", "Noto Sans TC", sans-serif;
+  --via-zh: 12px;
+  --via-fig: 21px;
+  --via-mark: 16px;
   --font-mono: "DM Mono", ui-monospace, monospace;
   --text-eb: 0.625rem;
   --text-eb--line-height: 1.3;
@@ -28,6 +31,12 @@
   --color-accent: #439a9a;
   --radius-sm: 2px;
   --radius-md: 4px;
+}
+
+:root {
+  --via-zh: 12px;
+  --via-fig: 21px;
+  --via-mark: 16px;
 }
 
 @layer base {
@@ -149,14 +158,27 @@
 .via-scards {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(8.5rem, 1fr);
+  grid-auto-columns: minmax(0, 1fr);
   grid-template-rows: auto auto auto;
   gap: 9px;
+  min-width: 0;
   padding: 9px 12px 4px;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #b7b3aa transparent;
 }
+
+.via-strip {
+  display: grid;
+  grid-template-columns: var(--side-shut) minmax(0, 1fr);
+  gap: 6px;
+  align-items: stretch;
+  padding: 9px 12px 4px;
+}
+
+.via-strip .via-sidetab {
+  border: 1px solid var(--color-line);
+  background: var(--color-paper);
+}
+
+.via-strip.is-open .via-caret { transform: rotate(180deg); }
 
 .via-sc {
   display: grid;
@@ -170,29 +192,135 @@
   border-radius: 5px;
   background: var(--color-paper);
   padding: 9px 14px;
+  justify-items: end;
+  text-align: right;
+}
+
+.via-mark {
+  position: relative;
+  z-index: 1;
+  width: var(--via-mark);
+  height: var(--via-mark);
+  justify-self: end;
+}
+
+.via-mark path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
 }
 
 .via-sc .v {
   position: relative;
   z-index: 1;
-  font: 800 21px/1 var(--font-display);
+  max-height: 2.4rem;
+  overflow: hidden;
+  font: 800 var(--via-fig)/1 var(--font-display);
   color: var(--color-ink);
+  transition: max-height 180ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms linear 70ms;
 }
 
 .via-sc .l {
   position: relative;
   z-index: 1;
-  font: 600 8px var(--font-mono);
-  letter-spacing: 0.6px;
+  max-height: 2.4rem;
+  overflow: hidden;
+  font: 600 var(--via-zh)/1.35 var(--font-sans);
+  letter-spacing: 0;
   color: var(--color-ink-2);
-  text-transform: uppercase;
+  transition: max-height 180ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms linear 70ms;
 }
 
 .via-sc .h {
   position: relative;
   z-index: 1;
+  max-height: 4.8rem;
+  overflow: hidden;
+  font: 500 var(--via-zh)/1.35 var(--font-sans);
   color: var(--color-mute);
+  white-space: normal;
+  line-break: strict;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  transition: max-height 180ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms linear 70ms;
 }
+
+.via-strip:not(.is-open) .via-sc .v,
+.via-strip:not(.is-open) .via-sc .l,
+.via-strip:not(.is-open) .via-sc .h {
+  max-height: 0;
+  opacity: 0;
+  transition: max-height 180ms cubic-bezier(0.2, 0, 0, 1), opacity 90ms linear;
+}
+
+.via-strip:not(.is-open) .via-mark { justify-self: center; }
+
+.via-plot { position: relative; }
+
+.via-chartdock {
+  position: absolute;
+  left: 28px;
+  bottom: 14px;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 0fr);
+  width: 1.15rem;
+  max-height: 46%;
+  overflow: hidden;
+  transform: scale(0.82);
+  transform-origin: left bottom;
+  border: 1px solid var(--color-line);
+  background: color-mix(in srgb, var(--color-paper) 78%, transparent);
+  transition: width 180ms cubic-bezier(0.2, 0, 0, 1), grid-template-columns 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.via-chartdock.is-open {
+  grid-template-columns: 1.15rem minmax(0, 1fr);
+  width: min(12.5rem, 48%);
+}
+
+.via-chartdock .via-sidetab {
+  height: 100%;
+  min-height: 4.5rem;
+  font-size: 10px;
+}
+
+.via-chartdock.is-open .via-caret { transform: rotate(180deg); }
+
+.via-chartdock-body {
+  min-width: 0;
+  overflow: auto;
+  padding: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms linear;
+}
+
+.via-chartdock.is-open .via-chartdock-body {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 120ms linear 70ms;
+}
+
+.via-mx {
+  display: grid;
+  grid-template-columns: minmax(4.2rem, 1fr) minmax(6rem, 1.3fr) 4.6rem repeat(3, minmax(3.6rem, 0.7fr)) minmax(4.5rem, 0.9fr);
+  font-variant-numeric: tabular-nums;
+}
+
+.via-mx > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: 8px;
+  border-bottom: 1px solid var(--color-soft);
+  padding: 4px 8px;
+}
+
+.via-mx .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .via-wash {
   position: absolute;
@@ -296,7 +424,7 @@
   grid-template-areas: "rail stage";
   gap: 6px;
   margin-top: 9px;
-  align-items: start;
+  align-items: stretch;
   transition: grid-template-columns 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -304,14 +432,12 @@
 
 .via-side {
   grid-area: rail;
-  position: sticky;
-  top: 6px;
   display: grid;
   grid-template-columns: var(--side-shut) minmax(0, 1fr);
   width: auto;
   min-width: 0;
-  height: calc(100vh - 7.25rem);
-  max-height: calc(100vh - 7.25rem);
+  height: auto;
+  align-self: stretch;
   overflow: hidden;
   border: 1px solid var(--color-line);
   background: color-mix(in srgb, var(--color-paper) 82%, transparent);
@@ -328,8 +454,14 @@
   background: transparent;
   writing-mode: vertical-rl;
   letter-spacing: 0.16em;
-  font-size: 11px;
+  font-size: var(--via-zh);
   cursor: pointer;
+}
+
+.via-side > .via-sidetab {
+  position: sticky;
+  top: 6px;
+  height: calc(100vh - 7.25rem);
 }
 
 .via-caret {
@@ -377,7 +509,10 @@
 @media (prefers-reduced-motion: reduce) {
   .via-shell,
   .via-sidebody,
-  .via-caret { transition: none; }
+  .via-caret,
+  .via-sc .v,
+  .via-sc .l,
+  .via-sc .h { transition: none; }
 }
 
 .via-rail {

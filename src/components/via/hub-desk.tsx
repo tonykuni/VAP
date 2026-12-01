@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { EXTRACT } from "@/lib/via/extract-registry";
+import { FIS_SNAPSHOT } from "@/lib/via/fis-snapshot";
+import type { EngineParams } from "@/lib/via/engine";
 
 const FACES = [
   { id: "flow", label: "工作流" },
@@ -488,3 +491,145 @@ export function HubDesk() {
     </div>
   );
 }
+
+export type BoardPane = "group" | "mkt" | "flow" | "macro";
+
+const CATS = ["all", "指數 benchmark", "美股主題ETF", "台股主題族群", "GICS 產業"] as const;
+
+function money(value: number): string {
+  const sign = value < 0 ? "−" : "";
+  const abs = Math.abs(value);
+  if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(2)}M`;
+  return `${sign}${(abs / 1e3).toFixed(1)}K`;
+}
+
+function Spark({ values }: { values: readonly number[] }) {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const d = values.map((value, index) => {
+    const x = (index / Math.max(values.length - 1, 1)) * 64;
+    const y = 14 - ((value - min) / Math.max(max - min, 1)) * 12;
+    return `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  return (
+    <svg viewBox="0 0 64 16" className="h-4 w-[4.6rem]" aria-hidden="true">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.25" />
+    </svg>
+  );
+}
+
+function EngineBar({ engine, onEngine }: { engine: EngineParams; onEngine: (patch: Partial<EngineParams>) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1 px-3 py-1">
+      <span className="font-mono text-[10px] text-mute">SYNCHRONIZER</span>
+      <label className="font-mono text-[10px] text-mute">
+        κ
+        <input
+          aria-label="kappa 只登錄，不重算 FIS"
+          title="FIS = 100·tanh(z/κ)。快照沒有 z，改這個數不改表上的 FIS"
+          type="number"
+          min={0.5}
+          max={4}
+          step={0.1}
+          value={engine.kappa}
+          onChange={(event) => onEngine({ kappa: Number(event.target.value) })}
+          className="ml-1 h-6 w-14 border border-line bg-paper px-1 text-ink"
+        />
+      </label>
+      {(["all", "T1", "T4"] as const).map((tier) => (
+        <button key={tier} type="button" onClick={() => onEngine({ tier })} className={`h-6 border px-1.5 font-mono text-[10px] ${engine.tier === tier ? "border-ink bg-ink text-paper" : "border-line"}`}>{tier === "all" ? "全部證據" : tier}</button>
+      ))}
+      {CATS.map((cat) => (
+        <button key={cat} type="button" onClick={() => onEngine({ cat })} className={`h-6 border px-1.5 font-mono text-[10px] ${engine.cat === cat ? "border-ink bg-ink text-paper" : "border-line"}`}>{cat === "all" ? "全部族群" : cat}</button>
+      ))}
+    </div>
+  );
+}
+
+export function ForwardBoard({ pane, engine, onEngine }: { pane: BoardPane; engine: EngineParams; onEngine: (patch: Partial<EngineParams>) => void }) {
+  const indexes = FIS_SNAPSHOT.indexes.filter((row) => engine.tier === "all" || row.tier.includes(engine.tier));
+  const groups = FIS_SNAPSHOT.groups.filter((row) => engine.cat === "all" || row.cat === engine.cat);
+  const extract = EXTRACT.filter((row) => pane !== "macro" || row.group.startsWith("J") || row.group.startsWith("L"));
+  return (
+    <section className="border-t border-line">
+      <EngineBar engine={engine} onEngine={onEngine} />
+      <header className="px-3 pb-2">
+        <h3 className="font-display text-sm font-extrabold">
+          {pane === "group" ? "族群輪動" : pane === "flow" ? "全球資金" : pane === "macro" ? "全球總經" : "大盤"}
+        </h3>
+        <p className="font-mono text-[10px] text-mute">
+          SYNCHRONIZER 只對接、不重算。κ、證據、族群、營收粒度寫進 hub 指紋；按同步且指紋變了才升版，相同則零變更。κ 是 tanh 的分母，快照沒有 z，所以不回推 FIS。證據只篩指數列：T1 真實流，T4 合成估計。族群只篩輪動表。月營收在個股四圖：年度＝四季加總，季度＝單季，月＝0.31/0.34/0.35 拆月且三個月加總等於該季，不是 MOPS。
+        </p>
+      </header>
+      {(pane === "mkt" || pane === "flow") && (
+        <div className="via-mx overflow-x-auto text-xs">
+          <div className="bg-paper-2 font-mono text-[10px] text-mute">
+            <span>市場</span><span>指數</span><span>20日形狀</span><span className="num">FIS</span><span className="num">ETF 淨流</span><span className="num">隱含總流</span><span>證據</span>
+          </div>
+          {indexes.map((row) => (
+            <div key={row.code + row.market}>
+              <span>{row.market}</span>
+              <span>{row.index}<span className="ml-1 font-mono text-[10px] text-mute">{row.code}</span></span>
+              <span className="text-mute">—</span>
+              <span className={`num font-mono ${row.fis >= 0 ? "text-up" : "text-down"}`}>{row.fis.toFixed(1)}</span>
+              <span className="num font-mono">{money(row.net)}</span>
+              <span className="num font-mono">{money(row.implied)}</span>
+              <span className="font-mono text-[10px]">{row.tier}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {pane === "group" && (
+        <div className="via-mx overflow-x-auto text-xs">
+          <div className="bg-paper-2 font-mono text-[10px] text-mute">
+            <span>分類</span><span>族群</span><span>軌跡</span><span className="num">強度</span><span className="num">走勢 %</span><span className="num">方向</span><span>成員</span>
+          </div>
+          {groups.map((row) => (
+            <div key={row.name}>
+              <span>{row.cat}</span>
+              <span>{row.name}</span>
+              <Spark values={row.spark} />
+              <span className="num font-mono">{row.intensity}</span>
+              <span className={`num font-mono ${row.trend >= 0 ? "text-up" : "text-down"}`}>{row.trend.toFixed(1)}</span>
+              <span className={`num font-mono ${row.dir > 0 ? "text-up" : row.dir < 0 ? "text-down" : ""}`}>{row.dir > 0 ? "流入" : row.dir < 0 ? "流出" : "平"}</span>
+              <span className="font-mono text-[10px] text-mute">—</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {pane === "macro" && (
+        <div className="overflow-x-auto text-xs">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-ink bg-paper-2 font-mono text-[10px] text-mute">
+                <th className="px-2 py-1 text-left">#</th>
+                <th className="px-2 py-1 text-left">小項目</th>
+                <th className="px-2 py-1 text-left">標的</th>
+                <th className="px-2 py-1 text-left">來源</th>
+                <th className="px-2 py-1 text-left">證據</th>
+                <th className="px-2 py-1 text-right">數值</th>
+              </tr>
+            </thead>
+            <tbody>
+              {extract.map((row) => (
+                <tr key={row.n} className="border-b border-soft">
+                  <td className="px-2 py-1 font-mono">{row.n}</td>
+                  <td className="px-2 py-1">{row.item}</td>
+                  <td className="px-2 py-1">{row.target}</td>
+                  <td className="px-2 py-1">{row.source}</td>
+                  <td className="px-2 py-1 font-mono">{row.tier}</td>
+                  <td className="px-2 py-1 text-right font-mono text-mute">待接</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {pane === "flow" && (
+        <p className="px-3 py-2 font-mono text-[10px] text-mute">擷取登錄 {EXTRACT.length} 列，只增不減。全球資金用指數 FIS 快照，單位 B / M / K。覆蓋率與真值源留在登錄，不另造一組數字。</p>
+      )}
+    </section>
+  );
+}
+

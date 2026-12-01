@@ -1,17 +1,33 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { lockAxis } from "@/lib/via/axis";
 import { pearsonPairs, spearmanPairs, windowPairs } from "@/lib/via/correlate";
 import { bandsFor, type EventBand } from "@/lib/via/events";
 import { TW_PANELS } from "@/lib/via/registry";
-import { cumulate, peersFor, seriesFor, SYMBOLS, PERIODS, type Period, type StockPack, type Nums } from "@/lib/via/stock";
-import { formatFigure, type StockPrefs } from "@/lib/via/engine";
+import { cumulate, seriesFor, SYMBOLS, PERIODS, type Period, type StockPack, type Nums } from "@/lib/via/stock";
+import { formatFigure, type StockPrefs, type VapPrefs } from "@/lib/via/engine";
 
 const UP = "#c96b5a";
 const DN = "#5a9e6f";
 
 type Trace = { values: Nums; color: string; width?: number; fill?: boolean; dash?: boolean };
 
-export function Resonance({ stock, onStock }: { stock: StockPrefs; onStock: (patch: Partial<StockPrefs>) => void }) {
+export function Resonance({
+  stock,
+  onStock,
+  vap,
+  onVap,
+  onDownload,
+  revenue = "month",
+  onRevenue,
+}: {
+  stock: StockPrefs;
+  onStock: (patch: Partial<StockPrefs>) => void;
+  vap?: VapPrefs;
+  onVap?: (patch: Partial<VapPrefs>) => void;
+  onDownload?: () => void;
+  revenue?: "year" | "quarter" | "month";
+  onRevenue?: (grain: "year" | "quarter" | "month") => void;
+}) {
   const pack = useMemo(() => seriesFor(stock.symbol, stock.period), [stock.symbol, stock.period]);
   const order = stock.order.length ? stock.order : TW_PANELS.map((panel) => panel.id);
   const flow = stock.inst === "cum"
@@ -80,11 +96,11 @@ export function Resonance({ stock, onStock }: { stock: StockPrefs; onStock: (pat
         </div>
       </div>
 
-      <div className="via-scards">
-        <Quote label="收盤" value={formatFigure(pack.last.toFixed(2))} tone={pack.chg >= 0 ? UP : DN} series={pack.c.slice(-20)} up={pack.chg >= 0} />
-        <Quote label="漲跌" value={formatFigure(`${pack.chg >= 0 ? "+" : ""}${pack.chg.toFixed(2)}`)} tone={pack.chg >= 0 ? UP : DN} />
-        <Quote label="幅度" value={formatFigure(`${pack.chgPct >= 0 ? "+" : ""}${pack.chgPct.toFixed(2)}%`)} tone={pack.chg >= 0 ? UP : DN} />
-        <Quote label="成交量" value={formatFigure(String(Math.round(pack.v[pack.v.length - 1] ?? 0)))} tone="#1e1d1a" />
+      <div className="via-scards" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
+        <Quote id="收盤" label="收盤" value={formatFigure(pack.last.toFixed(2))} tone={pack.chg >= 0 ? UP : DN} series={pack.c.slice(-20)} up={pack.chg >= 0} />
+        <Quote id="漲跌" label="漲跌" value={formatFigure(`${pack.chg >= 0 ? "+" : ""}${pack.chg.toFixed(2)}`)} tone={pack.chg >= 0 ? UP : DN} />
+        <Quote id="幅度" label="幅度" value={formatFigure(`${pack.chgPct >= 0 ? "+" : ""}${pack.chgPct.toFixed(2)}%`)} tone={pack.chg >= 0 ? UP : DN} />
+        <Quote id="成交量" label="成交量" value={`${formatFigure(((pack.v[pack.v.length - 1] ?? 0) / 1000).toFixed(2))}K`} tone="#1e1d1a" hint="千股" />
       </div>
       <p className="px-3 py-1 font-mono text-eb text-mute">紅漲綠跌 · 調整後價格 · 假日不留空列 · 量不前值遞補 · 色序不跟 Seaborn 切換</p>
 
@@ -113,43 +129,29 @@ export function Resonance({ stock, onStock }: { stock: StockPrefs; onStock: (pat
       </div>
 
       {order.filter((id) => !stock.hidden.includes(id)).map((id) => (
-        <PanelChart key={id} id={id} pack={pack} flow={flow} flowLevel={stock.inst === "cum"} onMove={move} />
+        <PanelChart
+          key={id}
+          id={id}
+          pack={pack}
+          flow={flow}
+          flowLevel={stock.inst === "cum"}
+          onMove={move}
+          dock={id === "price_main" ? <ChartDock stock={stock} onStock={onStock} vap={vap} onVap={onVap} onDownload={onDownload} /> : null}
+        />
       ))}
 
-      <section className="border-t border-line px-3 py-2">
-        <h3 className="font-display text-sm font-extrabold">基本面</h3>
-        <div className="mt-2 grid gap-2 lg:grid-cols-3">
-          <Mini title="營收" labels={pack.fund.q} bars={pack.fund.rev} />
-          <Mini title="毛利率 · 營益率 · 淨利率" labels={pack.fund.q} lines={[
-            { values: pack.fund.gm, color: "#c4943a" },
-            { values: pack.fund.om, color: "#c96b5a" },
-            { values: pack.fund.nm, color: "#439a9a" },
-          ]} />
-          <Mini title="每股盈餘" labels={pack.fund.q} bars={pack.fund.eps} />
-        </div>
-      </section>
-
-      <section className="border-t border-line px-3 py-2">
-        <h3 className="font-display text-sm font-extrabold">同業</h3>
-        <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {peersFor(pack.code).map((peer) => (
-            <li key={peer.code}>
-              <PeerCard code={peer.code} name={peer.name} onPick={() => onStock({ symbol: peer.code })} />
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Fundamentals fund={pack.fund} grain={revenue} onGrain={onRevenue} />
     </div>
   );
 }
 
-function Quote({ label, value, tone, series, up }: { label: string; value: string; tone: string; series?: number[]; up?: boolean }) {
+function Quote({ id, label, value, tone, series, up, hint }: { id: string; label: string; value: string; tone: string; series?: number[]; up?: boolean; hint?: string }) {
   return (
     <div className="via-sc">
       {series && series.length > 1 && up != null && <CloseWash values={series} up={up} />}
-      <p className="l">{label}</p>
       <p className="v" style={{ color: tone }}>{value}</p>
-      <p className="h font-mono text-[10px]">{series ? "20D 調整收盤" : ""}</p>
+      <p className="l">{label}</p>
+      <p className="h">{hint ?? (series ? "20D 調整收盤" : "")}</p>
     </div>
   );
 }
@@ -174,7 +176,7 @@ function CloseWash({ values, up }: { values: number[]; up: boolean }) {
   );
 }
 
-function PanelChart({ id, pack, flow, flowLevel, onMove }: { id: string; pack: StockPack; flow: { foreign: number[]; trust: number[]; dealer: number[] }; flowLevel: boolean; onMove: (id: string, dir: -1 | 1) => void }) {
+function PanelChart({ id, pack, flow, flowLevel, onMove, dock }: { id: string; pack: StockPack; flow: { foreign: number[]; trust: number[]; dealer: number[] }; flowLevel: boolean; onMove: (id: string, dir: -1 | 1) => void; dock?: ReactNode }) {
   const meta = TW_PANELS.find((panel) => panel.id === id);
   const body = draw(id, pack, flow, flowLevel);
   if (!meta || !body) return null;
@@ -190,8 +192,68 @@ function PanelChart({ id, pack, flow, flowLevel, onMove }: { id: string; pack: S
           </span>
         )}
       </header>
-      <div className="px-2 pb-2" style={{ height: id === "price_main" || id === "inst_flow" ? undefined : 96 }}>{body}</div>
+      <div className="via-plot px-2 pb-2" style={{ height: id === "price_main" || id === "inst_flow" ? undefined : 96 }}>
+        {body}
+        {dock}
+      </div>
     </section>
+  );
+}
+
+function ChartDock({
+  stock,
+  onStock,
+  vap,
+  onVap,
+  onDownload,
+}: {
+  stock: StockPrefs;
+  onStock: (patch: Partial<StockPrefs>) => void;
+  vap?: VapPrefs;
+  onVap?: (patch: Partial<VapPrefs>) => void;
+  onDownload?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`via-chartdock ${open ? "is-open" : ""}`}>
+      <button type="button" className="via-sidetab" aria-expanded={open} aria-label={open ? "收合操作" : "展開操作"} onClick={() => setOpen((value) => !value)}>
+        <i className="via-caret" aria-hidden="true" />
+      </button>
+      <div className="via-chartdock-body">
+        <label className="block font-mono text-[10px] text-mute">
+          代碼
+          <select aria-label="代碼" value={stock.symbol} onChange={(event) => onStock({ symbol: event.target.value })} className="mt-0.5 h-7 w-full border border-line bg-paper px-1 text-[10px] text-ink">
+            {SYMBOLS.map((item) => (
+              <option key={item.code} value={item.code}>{item.code} {item.name}</option>
+            ))}
+          </select>
+        </label>
+        <div className="mt-1 grid grid-cols-4 gap-1">
+          {PERIODS.map((period) => (
+            <button key={period} type="button" onClick={() => onStock({ period })} className={`h-6 border font-mono text-[10px] ${stock.period === period ? "border-ink bg-ink text-paper" : "border-line"}`}>{period}</button>
+          ))}
+        </div>
+        <div className="mt-1 grid grid-cols-2 gap-1">
+          <button type="button" onClick={() => onStock({ inst: "single" })} className={`h-6 border font-mono text-[10px] ${stock.inst === "single" ? "border-ink bg-ink text-paper" : "border-line"}`}>單日</button>
+          <button type="button" onClick={() => onStock({ inst: "cum" })} className={`h-6 border font-mono text-[10px] ${stock.inst === "cum" ? "border-ink bg-ink text-paper" : "border-line"}`}>累積</button>
+        </div>
+        {vap && onVap && (
+          <>
+            <label className="mt-1 block font-mono text-[10px] text-mute">
+              線粗
+              <input aria-label="線粗" type="number" min={0.5} max={6} step={0.5} value={vap.lineWidth} onChange={(event) => onVap({ lineWidth: Number(event.target.value) })} className="mt-0.5 h-7 w-full border border-line bg-paper px-1 text-[10px]" />
+            </label>
+            <div className="mt-1 grid grid-cols-2 gap-1">
+              <button type="button" onClick={() => onVap({ frame: !vap.frame })} className={`h-6 border font-mono text-[10px] ${vap.frame ? "border-ink bg-ink text-paper" : "border-line"}`}>外框</button>
+              <button type="button" onClick={() => onVap({ grid: !vap.grid })} className={`h-6 border font-mono text-[10px] ${vap.grid ? "border-ink bg-ink text-paper" : "border-line"}`}>格線</button>
+            </div>
+          </>
+        )}
+        {onDownload && (
+          <button type="button" onClick={onDownload} className="mt-1 h-6 w-full border border-line font-mono text-[10px]">下載鎖定</button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -255,11 +317,15 @@ function draw(id: string, pack: StockPack, flow: { foreign: number[]; trust: num
     );
   }
   if (id === "margin_credit") {
+    const margin = splitFlow(diff(pack.margin));
+    const short = splitFlow(diff(pack.shortBal));
     return (
-      <Plot
-        traces={[{ values: pack.margin, color: "#c4943a", width: 1 }]}
-        right={[{ values: pack.ratio, color: "#c96b5a", width: 1, dash: true }]}
-      />
+      <div className="grid gap-2">
+        <p className="font-mono text-[10px] text-mute">融資 · 餘額變動 · 張 · 紅流入 · 綠流出</p>
+        <Plot height={120} stacks={[{ values: margin.inn, color: "#c96b5a" }, { values: margin.out, color: "#5a9e6f" }]} />
+        <p className="font-mono text-[10px] text-mute">融券 · 餘額變動 · 張 · 琥珀流入 · 藍流出</p>
+        <Plot height={120} stacks={[{ values: short.inn, color: "#c4943a" }, { values: short.out, color: "#4c78a8" }]} />
+      </div>
     );
   }
   if (id === "futures_position") {
@@ -282,6 +348,7 @@ function draw(id: string, pack: StockPack, flow: { foreign: number[]; trust: num
     return (
       <Plot
         guides={[100]}
+        benchmark={100}
         traces={[
           { values: pack.norm, color: UP, width: 1.2 },
           { values: pack.bench, color: "#4c78a8", width: 1, dash: true },
@@ -320,6 +387,13 @@ const SPAN_COLOR: Record<(typeof SPANS)[number], string> = {
   120: "#c96b5a",
   240: "#6b6860",
 };
+
+function splitFlow(values: number[]): { inn: number[]; out: number[] } {
+  return {
+    inn: values.map((value) => (Number.isFinite(value) ? (value > 0 ? value : 0) : Number.NaN)),
+    out: values.map((value) => (Number.isFinite(value) ? (value < 0 ? value : 0) : Number.NaN)),
+  };
+}
 
 function diff(values: number[]): number[] {
   return values.map((value, index) => (index === 0 ? Number.NaN : value - values[index - 1]));
@@ -378,6 +452,7 @@ export function PriceChart({ pack, height = 220 }: { pack: StockPack; height?: n
           dates={pack.dates}
           candles={{ o: pack.o, h: pack.h, l: pack.l, c: pack.c }}
           traces={traces}
+          benchmark={pack.c[0]}
           bands={bandsFor(pack.dates, pack.code)}
           note={`MA ${SPANS.filter((span) => on[`ma${span}`]).join(" ") || "—"}\nEMA ${SPANS.filter((span) => on[`ema${span}`]).join(" ") || "—"}`}
         />
@@ -529,6 +604,7 @@ function Plot({
   stacks,
   candles,
   guides = [],
+  benchmark,
   dates,
   bands = [],
   note,
@@ -540,6 +616,7 @@ function Plot({
   stacks?: StackSeries[];
   candles?: { o: number[]; h: number[]; l: number[]; c: number[] };
   guides?: number[];
+  benchmark?: number;
   dates?: string[];
   bands?: EventBand[];
   note?: string;
@@ -556,6 +633,7 @@ function Plot({
     ...(stacks?.flatMap((series) => series.values) ?? []),
     ...(candles ? [...candles.h, ...candles.l] : []),
     ...guides,
+    ...(benchmark != null ? [benchmark] : []),
   ].filter((value): value is number => value != null && Number.isFinite(value));
   const rightValues = right.flatMap((trace) => trace.values).filter((value): value is number => value != null && Number.isFinite(value));
   const signed = leftValues.some((value) => value < 0) || Boolean(bars?.values.some((value) => value < 0)) || Boolean(stacks?.some((series) => series.values.some((value) => value < 0)));
@@ -567,6 +645,7 @@ function Plot({
   const slot = plotW / Math.max(n, 1);
   const ink = [0, 0, 0].map(() => [0, 0, 0]);
   const mark = (px: number, py: number) => {
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return;
     if (px < pad.l || px > pad.l + plotW || py < pad.t || py > pad.t + plotH) return;
     const col = Math.min(2, Math.floor(((px - pad.l) / Math.max(plotW, 1)) * 3));
     const row = Math.min(2, Math.floor(((py - pad.t) / Math.max(plotH, 1)) * 3));
@@ -625,6 +704,12 @@ function Plot({
           </text>
         </g>
       ))}
+      {benchmark != null && Number.isFinite(benchmark) && (
+        <g>
+          <line x1={pad.l} x2={width - pad.r} y1={yL(benchmark)} y2={yL(benchmark)} stroke="#1e1d1a" strokeDasharray="4 3" strokeWidth="1" />
+          <text x={width - pad.r - 2} y={yL(benchmark) - 3} textAnchor="end" fill="#1e1d1a" fontSize="8" fontFamily="DM Mono, monospace">BENCHMARK</text>
+        </g>
+      )}
       {right.length > 0 && rightAxis.ticks.map((tick) => (
         <text key={`r${tick}`} x={width - pad.r + 3} y={yR(tick) + 3} fill="#439a9a" fontSize="9" fontFamily="DM Mono, monospace">
           {compact(tick)}
@@ -751,56 +836,143 @@ function Path({ trace, x, y, plotBottom }: { trace: Trace; x: (i: number) => num
   );
 }
 
+function Fundamentals({ fund, grain, onGrain }: { fund: StockPack["fund"]; grain: "year" | "quarter" | "month"; onGrain?: (grain: "year" | "quarter" | "month") => void }) {
+  const view = fundView(fund, grain);
+  const unit = grain === "year" ? "年度 = 四季營收加總，億元" : grain === "month" ? "月營收：季營收按 0.31/0.34/0.35 拆月，三個月加總等於該季。不是 MOPS 真值。利率與 EPS 沿用該季" : "季度 = 單季，營收億元";
+  return (
+    <section className="border-t border-line px-3 py-2">
+      <div className="flex flex-wrap items-center gap-1">
+        <h3 className="font-display text-sm font-extrabold">月營收</h3>
+        {(
+          [
+            ["year", "年度"],
+            ["quarter", "季度"],
+            ["month", "月營收"],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} type="button" onClick={() => onGrain?.(id)} className={chip(grain === id)}>{label}</button>
+        ))}
+        <span className="font-mono text-[10px] text-mute">{unit}</span>
+      </div>
+      <div className="mt-2 grid grid-cols-2 items-stretch gap-2">
+        <Mini title="營收" unit="億元" labels={view.labels} bars={view.rev} benchmark={mean(view.rev)} />
+        <Mini title="毛利率" unit="%" labels={view.labels} line={view.gm} benchmark={mean(view.gm)} />
+        <Mini title="營益率 · 淨利率" unit="%" labels={view.labels} lines={[{ values: view.om, color: "#c96b5a" }, { values: view.nm, color: "#439a9a" }]} benchmark={mean(view.om)} />
+        <Mini title="每股盈餘" unit="元" labels={view.labels} bars={view.eps} benchmark={mean(view.eps)} />
+      </div>
+    </section>
+  );
+}
+
+function mean(values: number[]): number {
+  if (!values.length) return 0;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function fundView(fund: StockPack["fund"], grain: "year" | "quarter" | "month") {
+  if (grain === "quarter") return { ...fund, labels: fund.q };
+  if (grain === "year") {
+    const buckets = new Map<string, { rev: number; gm: number[]; om: number[]; nm: number[]; eps: number[] }>();
+    fund.q.forEach((label, index) => {
+      const year = label.slice(0, 4);
+      const bucket = buckets.get(year) ?? { rev: 0, gm: [], om: [], nm: [], eps: [] };
+      bucket.rev += fund.rev[index];
+      bucket.gm.push(fund.gm[index]);
+      bucket.om.push(fund.om[index]);
+      bucket.nm.push(fund.nm[index]);
+      bucket.eps.push(fund.eps[index]);
+      buckets.set(year, bucket);
+    });
+    const labels = [...buckets.keys()];
+    const avg = (rows: number[]) => rows.reduce((sum, value) => sum + value, 0) / rows.length;
+    return {
+      q: labels,
+      labels,
+      rev: labels.map((year) => +buckets.get(year)!.rev.toFixed(1)),
+      yoy: fund.yoy,
+      gm: labels.map((year) => +avg(buckets.get(year)!.gm).toFixed(2)),
+      om: labels.map((year) => +avg(buckets.get(year)!.om).toFixed(2)),
+      nm: labels.map((year) => +avg(buckets.get(year)!.nm).toFixed(2)),
+      eps: labels.map((year) => +avg(buckets.get(year)!.eps).toFixed(2)),
+    };
+  }
+  const labels: string[] = [];
+  const rev: number[] = [];
+  const gm: number[] = [];
+  const om: number[] = [];
+  const nm: number[] = [];
+  const eps: number[] = [];
+  const weights = [0.31, 0.34, 0.35];
+  fund.q.forEach((label, index) => {
+    const [year, quarter] = label.split("Q");
+    weights.forEach((weight, month) => {
+      labels.push(`${year.slice(2)}/${(Number(quarter) - 1) * 3 + month + 1}`);
+      rev.push(+(fund.rev[index] * weight).toFixed(2));
+      gm.push(fund.gm[index]);
+      om.push(fund.om[index]);
+      nm.push(fund.nm[index]);
+      eps.push(fund.eps[index]);
+    });
+  });
+  return { q: labels, labels, rev, yoy: fund.yoy, gm, om, nm, eps };
+}
+
 function Mini({
   title,
+  unit,
   labels,
   bars,
   line,
   lines,
+  benchmark,
 }: {
   title: string;
+  unit: string;
   labels: string[];
   bars?: number[];
   line?: number[];
   lines?: { values: number[]; color: string }[];
+  benchmark?: number;
 }) {
-  const values = [...(bars ?? []), ...(line ?? []), ...(lines?.flatMap((item) => item.values) ?? [])];
-  const axis = lockAxis(values, false);
-  const y = scale(axis.range, 8, 70);
-  const x = (index: number) => 28 + (index / Math.max(labels.length - 1, 1)) * 200;
+  const values = [...(bars ?? []), ...(line ?? []), ...(lines?.flatMap((item) => item.values) ?? []), ...(benchmark != null ? [benchmark] : [])];
+  const axis = lockAxis(values, Boolean(bars));
+  const y = scale(axis.range, 16, 68);
+  const x = (index: number) => 36 + (index / Math.max(labels.length - 1, 1)) * 196;
+  const ticks = axis.ticks.slice(0, 3);
   return (
-    <figure className="border border-line bg-paper">
-      <figcaption className="px-2 pt-1 font-mono text-eb text-mute">{title}</figcaption>
-      <svg viewBox="0 0 240 96" className="h-24 w-full" role="img" aria-label={title}>
-        {bars?.map((value, index) => (
-          <rect key={index} x={x(index) - 8} y={y(value)} width="16" height={Math.max(1, y(axis.range[0]) - y(value))} fill="#c4943a" fillOpacity="0.85" />
+    <figure className="flex h-full flex-col border border-line bg-paper">
+      <figcaption className="flex items-baseline justify-between px-2 pt-1 font-mono text-eb text-mute">
+        <span>{title}</span>
+        <span>左軸 {unit}</span>
+      </figcaption>
+      <svg viewBox="0 0 240 104" className="h-28 w-full" role="img" aria-label={`${title} ${unit}`}>
+        {ticks.map((tick) => (
+          <g key={tick}>
+            <line x1="36" x2="232" y1={y(tick)} y2={y(tick)} stroke="#ecebe6" />
+            <text x="34" y={y(tick) + 3} textAnchor="end" fill="#6b6860" fontSize="8" fontFamily="DM Mono, monospace">{tick.toFixed(unit === "%" || unit === "元" ? 1 : 0)}</text>
+          </g>
         ))}
-        {line && <polyline fill="none" stroke="#c96b5a" strokeWidth="1" points={line.map((value, index) => `${x(index)},${y(value)}`).join(" ")} />}
+        {benchmark != null && (
+          <g>
+            <line x1="36" x2="232" y1={y(benchmark)} y2={y(benchmark)} stroke="#1e1d1a" strokeDasharray="4 3" />
+            <text x="230" y={y(benchmark) - 2} textAnchor="end" fill="#1e1d1a" fontSize="7" fontFamily="DM Mono, monospace">BENCHMARK</text>
+          </g>
+        )}
+        {bars?.map((value, index) => (
+          <rect key={index} x={x(index) - (labels.length > 8 ? 2 : 6)} y={y(value)} width={labels.length > 8 ? 4 : 12} height={Math.max(1, y(axis.range[0]) - y(value))} fill="#c4943a" fillOpacity="0.85" />
+        ))}
+        {line && <polyline fill="none" stroke="#c4943a" strokeWidth="1.2" points={line.map((value, index) => `${x(index)},${y(value)}`).join(" ")} />}
         {lines?.map((item) => (
-          <polyline key={item.color} fill="none" stroke={item.color} strokeWidth="1" points={item.values.map((value, index) => `${x(index)},${y(value)}`).join(" ")} />
+          <polyline key={item.color} fill="none" stroke={item.color} strokeWidth="1.2" points={item.values.map((value, index) => `${x(index)},${y(value)}`).join(" ")} />
+        ))}
+        <line x1="36" x2="232" y1="92" y2="92" stroke="#6b6860" />
+        {labels.map((label, index) => (
+          index % (labels.length > 8 ? 3 : 1) === 0
+            ? <text key={`${label}-${index}`} x={x(index)} y="102" textAnchor="middle" fill="#6b6860" fontSize="7" fontFamily="DM Mono, monospace">{label}</text>
+            : null
         ))}
       </svg>
     </figure>
-  );
-}
-
-function PeerCard({ code, name, onPick }: { code: string; name: string; onPick: () => void }) {
-  const pack = useMemo(() => seriesFor(code, "60D" as Period), [code]);
-  const up = pack.chg >= 0;
-  const axis = lockAxis(pack.c, false);
-  const y = scale(axis.range, 4, 28);
-  const x = (index: number) => (index / Math.max(pack.c.length - 1, 1)) * 120;
-  return (
-    <button type="button" onClick={onPick} className="h-auto w-full border border-line bg-paper p-2 text-left">
-      <svg viewBox="0 0 120 36" className="h-9 w-full" aria-hidden="true">
-        <polyline fill="none" stroke={up ? UP : DN} strokeWidth="1.2" points={pack.c.map((value, index) => `${x(index)},${y(value)}`).join(" ")} />
-      </svg>
-      <span className="mt-1 flex items-baseline justify-between gap-2">
-        <span className="truncate font-display text-sm font-extrabold">{name}</span>
-        <span className="font-mono text-xs" style={{ color: up ? UP : DN }}>{up ? "+" : ""}{pack.chgPct.toFixed(1)}%</span>
-      </span>
-      <span className="font-mono text-eb text-mute">{code} · {pack.last.toFixed(2)}</span>
-    </button>
   );
 }
 

@@ -211,3 +211,20 @@ function Body({ kind, c, fill, width, ink }: { kind: string; c: (i: number) => s
   }
   return <path d="M8,50 L36,42 L64,46 L92,24 L120,30 L160,14" fill="none" stroke={c(0)} strokeWidth={width} />;
 }
+
+export function CardMark({ id }: { id: string }) {
+  return (
+    <svg className="via-mark" viewBox="0 0 16 16" aria-hidden="true">
+      <MarkShape id={id} />
+    </svg>
+  );
+}
+
+function MarkShape({ id }: { id: string }) {
+  if (id === "px" || id === "收盤" || id === "model" || id === "actual") return <path d="M2 11 L5 8 L8 10 L14 4" />;
+  if (id === "漲跌" || id === "幅度" || id === "gap" || id === "edge") return <path d="M3 12 L8 4 L13 12" />;
+  if (id === "成交量" || id === "tier" || id === "nodes") return <path d="M3 13 V9 M8 13 V5 M13 13 V8" />;
+  if (id === "etf" || id === "vdf") return <path d="M3 3 H13 V13 H3 Z M3 8 H13" />;
+  if (id === "vcgc" || id === "gate" || id === "lock") return <path d="M5 3 H3 V13 H5 M11 3 H13 V13 H11" />;
+  return <path d="M3 4 H10 M3 8 H13 M3 12 H7" />;
+}

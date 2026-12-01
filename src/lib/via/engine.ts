@@ -119,12 +119,20 @@ export type StockPrefs = {
   inst: "single" | "cum";
 };
 
+export type EngineParams = {
+  kappa: number;
+  tier: "all" | "T1" | "T4";
+  cat: "all" | "指數 benchmark" | "美股主題ETF" | "台股主題族群" | "GICS 產業";
+  revenue: "year" | "quarter" | "month";
+};
+
 export type Overlay = {
   fxZ: Record<string, number>;
   lamps: Record<string, Lamp>;
   pulse: number;
   vap: VapPrefs;
   stock: StockPrefs;
+  engine: EngineParams;
 };
 
 export const FACTORS: { id: string; name: string; en: string; weight: number; beta: number; z: number }[] = [
@@ -236,7 +244,7 @@ export function buildRaw(id: TemplateId, overlay: Overlay): Record<string, unkno
   if (id === "spec-desk") return buildSpec(overlay);
   if (id === "usd-fx-rates") return buildFx(overlay);
   if (id === "vcgc-backend") return buildBackend(overlay);
-  if (id === "hub") return buildHub();
+  if (id === "hub") return buildHub(overlay);
   if (id === "systems") return buildSystems();
   return buildForeign();
 }
@@ -660,13 +668,19 @@ export const DEFAULT_OVERLAY: Overlay = {
     order: TW_PANELS.map((panel) => panel.id),
     inst: "single",
   },
+  engine: {
+    kappa: 1,
+    tier: "all",
+    cat: "all",
+    revenue: "month",
+  },
 };
 
 function buildSystems(): Record<string, unknown> {
   return {
     templateId: "systems",
     title: "VAP",
-    subtitle: "繪圖 · 視覺鎖定 · 模板。VCGC 只啟動介面，不改 VDF / VRN / VCGC 正本。",
+    subtitle: "繪圖 · 視覺鎖定 · 模板。引擎只有 SYNCHRONIZER。",
     source: "github.com/tonykuni/movies-dataset",
     kpis: [
       { id: "vap", label: "本台", value: "VAP", hint: "VeritasAutoPlot", tone: "ink" },
@@ -681,7 +695,8 @@ function buildSystems(): Record<string, unknown> {
   };
 }
 
-function buildHub(): Record<string, unknown> {
+function buildHub(overlay: Overlay): Record<string, unknown> {
+  const engine = overlay.engine;
   return {
     templateId: "hub",
     title: "整合台",
@@ -696,7 +711,10 @@ function buildHub(): Record<string, unknown> {
     ],
     series: [],
     panels: [],
-    notes: [{ id: "src", label: "來源", value: "Mermaid · ETF 矩陣 · 資金流 · v0194" }],
+    notes: [
+      { id: "src", label: "來源", value: "Mermaid · ETF 矩陣 · 資金流 · v0194" },
+      { id: "engine", label: "引擎", value: `SYNCHRONIZER · κ ${engine.kappa} · ${engine.tier} · ${engine.cat} · ${engine.revenue}` },
+    ],
   };
 }
 

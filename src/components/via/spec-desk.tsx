@@ -8,6 +8,8 @@ import {
   COV_COLS,
   COV_ROWS,
   DATA_RULES,
+  LAYOUT_RULES,
+  HIERARCHY_RULES,
   DATA_SOURCES,
   ENGINE_ROWS,
   MACRO,
@@ -367,7 +369,19 @@ export function SpecDesk({
             </ul>
           </div>
           <div>
-            <h4 className="font-display text-sm font-extrabold">資料規則</h4>
+            <h4 className="font-display text-sm font-extrabold">版面</h4>
+            <ul className="mt-1 text-sm text-ink-2">
+              {LAYOUT_RULES.map((rule) => (
+                <li key={rule} className="border-b border-soft py-1">{rule}</li>
+              ))}
+            </ul>
+            <h4 className="mt-3 font-display text-sm font-extrabold">層級</h4>
+            <ul className="mt-1 text-sm text-ink-2">
+              {HIERARCHY_RULES.map((rule) => (
+                <li key={rule} className="border-b border-soft py-1">{rule}</li>
+              ))}
+            </ul>
+            <h4 className="mt-3 font-display text-sm font-extrabold">資料規則</h4>
             <ul className="mt-1 text-sm text-ink-2">
               {DATA_RULES.map((rule) => (
                 <li key={rule} className="border-b border-soft py-1">{rule}</li>

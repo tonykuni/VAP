@@ -391,17 +391,6 @@ function Fund({ desk }: { desk: Desk }) {
             ))}
           </tbody>
         </table>
-        <ul className="flex flex-col gap-[9px] px-[9px] py-[9px]">
-          {desk.peers.map((peer) => (
-            <li key={peer.code} className="grid grid-cols-[5rem_1fr_3rem] items-center gap-2 font-mono text-xs">
-              <span>{peer.name}</span>
-              <span className="h-2 bg-soft">
-                <span className="block h-2 bg-blue" style={{ width: `${Math.max(8, Math.min(100, peer.norm - 70))}%` }} />
-              </span>
-              <span className="text-right">{num(peer.norm, 0)}</span>
-            </li>
-          ))}
-        </ul>
       </section>
     </div>
   );
